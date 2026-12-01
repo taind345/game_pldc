@@ -490,7 +490,7 @@
             <div class="hero-meta">
               <span>🗺 9 Chương • ${prog.total} Chặng RPG</span>
               <span>⚔️ ${totalQuizCount()} Câu Lý thuyết & Tình huống + Thi thử</span>
-              <span>🎙️ ${t.serverAvailable ? "Server TTS tiếng Việt sẵn sàng" : "Web Speech trình duyệt"}</span>
+              <span>🎙️ ${t.serverAvailable ? "Server TTS tiếng Việt sẵn sàng" : "Google TTS Tiếng Việt Online sẵn sàng"}</span>
             </div>
           </div>
         </div>
@@ -1031,8 +1031,9 @@
             <label class="setting-row">
               <span>🔊 Nguồn TTS</span>
               <select id="sel-tts-engine" class="tts-select">
-                <option value="auto" ${t.engine === "auto" ? "selected" : ""}>${t.serverAvailable ? "Tự động (Server VN)" : "Tự động (Trình duyệt)"}</option>
-                <option value="webspeech" ${t.engine === "webspeech" ? "selected" : ""}>Trình duyệt (Web Speech)</option>
+                <option value="auto" ${t.engine === "auto" ? "selected" : ""}>${t.serverAvailable ? "Tự động (Server VN)" : "Tự động (Google Tiếng Việt Online)"}</option>
+                <option value="cloud_google" ${t.engine === "cloud_google" ? "selected" : ""}>Google Tiếng Việt Online (Trực tiếp)</option>
+                <option value="webspeech" ${t.engine === "webspeech" ? "selected" : ""}>Trình duyệt (Web Speech API)</option>
                 ${
                   t.serverAvailable
                     ? `<option value="server_google" ${t.engine === "server_google" ? "selected" : ""}>Server Google VN</option>

@@ -235,11 +235,153 @@ window.TTSManager = (function () {
 
   function resolveEffectiveEngine() {
     if (state.engine === "webspeech") return "webspeech";
-    if (state.engine === "server_google") return state.serverAvailable ? "google" : "webspeech";
-    if (state.engine === "server_espeak") return state.serverAvailable ? "espeak" : "webspeech";
+    if (state.engine === "cloud_google") return "cloud_google";
+    if (state.engine === "server_google") return state.serverAvailable ? "google" : "cloud_google";
+    if (state.engine === "server_espeak") return state.serverAvailable ? "espeak" : "cloud_google";
     // auto
     if (state.serverAvailable) return "auto";
-    return "webspeech";
+    return "cloud_google";
+  }
+
+  function buildGoogleDirectUrl(chunk, client) {
+    return `https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=${encodeURIComponent(client || "tw-ob")}&q=${encodeURIComponent(chunk)}`;
+  }
+
+  function playDirectAudio(url, token, preloaded) {
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const audio = preloaded || new Audio();
+      // Never set crossOrigin so browser plays opaque cross-origin audio/mpeg cleanly
+      audio.preload = "auto";
+      audio.playbackRate = state.rate;
+      if (audio.src !== url) audio.src = url;
+      currentAudio = audio;
+
+      const guardTimer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          cleanupHandlers();
+          if (currentAudio === audio) currentAudio = null;
+          reject(new Error("Google TTS direct audio timeout"));
+        }
+      }, 9000);
+
+      function cleanupHandlers() {
+        clearTimeout(guardTimer);
+        audio.onplay = null;
+        audio.onended = null;
+        audio.onerror = null;
+      }
+
+      audio.onplay = () => {
+        if (token === playToken) {
+          clearTimeout(guardTimer);
+          state.status = "speaking";
+          emit();
+        }
+      };
+
+      audio.onended = () => {
+        if (settled) return;
+        settled = true;
+        cleanupHandlers();
+        if (currentAudio === audio) currentAudio = null;
+        resolve();
+      };
+
+      audio.onerror = () => {
+        if (settled) return;
+        settled = true;
+        cleanupHandlers();
+        if (currentAudio === audio) currentAudio = null;
+        reject(new Error("Direct audio load/playback failed"));
+      };
+
+      const p = audio.play();
+      if (p && typeof p.catch === "function") {
+        p.catch((err) => {
+          if (settled) return;
+          settled = true;
+          cleanupHandlers();
+          if (currentAudio === audio) currentAudio = null;
+          reject(err || new Error("Audio play rejected"));
+        });
+      }
+    });
+  }
+
+  async function speakCloudGoogle(chunks, token) {
+    state.status = "loading";
+    state.lastError = "";
+    emit();
+
+    let nextPreload = null;
+    if (chunks.length > 0 && typeof Audio !== "undefined") {
+      try {
+        nextPreload = new Audio(buildGoogleDirectUrl(chunks[0], "tw-ob"));
+        nextPreload.preload = "auto";
+      } catch (_) {
+        nextPreload = null;
+      }
+    }
+
+    for (let i = 0; i < chunks.length; i++) {
+      if (token !== playToken) return true;
+      const curPreload = nextPreload;
+      nextPreload = null;
+      if (i + 1 < chunks.length && typeof Audio !== "undefined") {
+        try {
+          nextPreload = new Audio(buildGoogleDirectUrl(chunks[i + 1], "tw-ob"));
+          nextPreload.preload = "auto";
+        } catch (_) {
+          nextPreload = null;
+        }
+      }
+
+      let played = false;
+      try {
+        await playDirectAudio(buildGoogleDirectUrl(chunks[i], "tw-ob"), token, curPreload);
+        if (token !== playToken) return true;
+        played = true;
+      } catch (err) {
+        if (token !== playToken) return true;
+        if (err && err.name === "NotAllowedError") {
+          state.status = "idle";
+          state.lastError = "Nhấp vào màn hình hoặc bấm Space để bật giọng đọc";
+          emit();
+          return false;
+        }
+      }
+
+      if (!played) {
+        try {
+          await playDirectAudio(buildGoogleDirectUrl(chunks[i], "gtx"), token, null);
+          if (token !== playToken) return true;
+          played = true;
+        } catch (err2) {
+          if (token !== playToken) return true;
+          if (err2 && err2.name === "NotAllowedError") {
+            state.status = "idle";
+            state.lastError = "Nhấp vào màn hình hoặc bấm Space để bật giọng đọc";
+            emit();
+            return false;
+          }
+        }
+      }
+
+      if (!played) {
+        if (token !== playToken) return true;
+        state.lastError = "Không kết nối được Google TTS, chuyển sang giọng trình duyệt";
+        await speakWebSpeech(chunks.slice(i), token);
+        return state.status !== "error";
+      }
+    }
+
+    if (token === playToken) {
+      state.status = "idle";
+      emit();
+    }
+    return true;
   }
 
   async function fetchChunkBlob(chunk, serverEngine) {
@@ -337,8 +479,8 @@ window.TTSManager = (function () {
 
       if (!played) {
         if (token !== playToken) return;
-        state.lastError = "Chuyển phần còn lại sang giọng đọc trình duyệt";
-        await speakWebSpeech(chunks.slice(i), token);
+        state.lastError = "Chuyển phần còn lại sang giọng đọc trực tiếp";
+        await speakCloudGoogle(chunks.slice(i), token);
         return;
       }
     }
@@ -422,20 +564,25 @@ window.TTSManager = (function () {
     const token = playToken;
     cleanupAudio();
 
+    let completedNaturally = true;
     const mode = resolveEffectiveEngine();
     if (mode === "webspeech") {
       await speakWebSpeech(chunks, token);
+      completedNaturally = state.status !== "error";
+    } else if (mode === "cloud_google") {
+      completedNaturally = await speakCloudGoogle(chunks, token);
     } else {
       try {
         await speakServer(chunks, mode, token);
+        completedNaturally = state.status !== "error";
       } catch (err) {
         if (token !== playToken) return;
-        state.lastError = "Chuyển sang giọng đọc trình duyệt";
-        await speakWebSpeech(chunks, token);
+        state.lastError = "Chuyển sang giọng đọc Google Tiếng Việt trực tiếp";
+        completedNaturally = await speakCloudGoogle(chunks, token);
       }
     }
 
-    if (token === playToken && opts && typeof opts.onComplete === "function") {
+    if (token === playToken && completedNaturally && state.status !== "error" && opts && typeof opts.onComplete === "function") {
       opts.onComplete();
     }
   }
