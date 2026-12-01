@@ -113,6 +113,10 @@
     return { done, total };
   }
 
+  function totalQuizCount() {
+    return CHAPTERS.reduce((sum, c) => sum + (Array.isArray(c.quiz) ? c.quiz.length : 0), 0);
+  }
+
   function persist() {
     saveData.ttsPrefs = {
       engine: TTS.getState().engine,
@@ -285,6 +289,7 @@
   function startChapterQuiz(chId) {
     const ch = getChapter(chId);
     const questions = ch.quiz.map((q) => ({ ...q, chapterId: ch.id, chapterTitle: ch.shortTitle }));
+    const maxHp = Math.max(5, Math.ceil(questions.length * 0.4));
     ui.view = "quiz";
     ui.chapterId = ch.id;
     ui.quizState = {
@@ -296,8 +301,8 @@
       index: 0,
       selected: null,
       score: 0,
-      hp: 5,
-      maxHp: 5,
+      hp: maxHp,
+      maxHp,
       combo: 0,
       maxCombo: 0,
       xpEarned: 0,
@@ -323,6 +328,40 @@
       mode: "exam",
       title: "Thi Thử Tổng Hợp (9 Chương)",
       subtitle: `${questions.length} câu hỏi bao phủ 153 slide`,
+      chapterId: null,
+      questions,
+      index: 0,
+      selected: null,
+      score: 0,
+      hp: 99,
+      maxHp: 99,
+      combo: 0,
+      maxCombo: 0,
+      xpEarned: 0,
+      finished: false,
+      results: []
+    };
+    stopSpeech();
+    render();
+    if (TTS.getState().autoRead) speakCurrent(false);
+  }
+
+  function startPracticalQuiz() {
+    const pool = [];
+    CHAPTERS.forEach((ch) => {
+      ch.quiz.forEach((q) => {
+        if (q.category === "Tình huống thực tế" || q.category === "Tính toán pháp lý") {
+          pool.push({ ...q, chapterId: ch.id, chapterTitle: ch.shortTitle });
+        }
+      });
+    });
+    const questions = pool.sort(() => Math.random() - 0.5).slice(0, 20);
+    if (questions.length === 0) return;
+    ui.view = "quiz";
+    ui.quizState = {
+      mode: "practical",
+      title: "Đấu Trường Tình Huống Thực Tế (9 Chương)",
+      subtitle: `${questions.length} tình huống & bài tập xử lý thực tế`,
       chapterId: null,
       questions,
       index: 0,
@@ -438,7 +477,7 @@
             <h1>Hành Trình Công Lý:<br/>Vương Quốc Pháp Điển</h1>
             <p class="hero-desc">
               Du hành qua 9 vùng đất từ <strong>Chương 1 đến Chương 9</strong> (153 slide bài giảng Pháp luật đại cương).
-              Mỗi trạm là một cảnh pixel động kèm <strong>Hộ Vệ Pháp Lý dẫn truyện</strong>, <strong>giọng đọc tự động</strong> và <strong>Đấu trường Boss 81 câu trắc nghiệm</strong>.
+              Mỗi trạm là một cảnh pixel động kèm <strong>Hộ Vệ Pháp Lý dẫn truyện</strong>, <strong>giọng đọc tự động</strong> và <strong>Đấu trường Boss ${totalQuizCount()} câu lý thuyết & tình huống thực tế</strong>.
             </p>
             <div class="hero-actions">
               <button class="btn btn-gold btn-lg" id="btn-start-journey">
@@ -450,7 +489,7 @@
             </div>
             <div class="hero-meta">
               <span>🗺 9 Chương • ${prog.total} Chặng RPG</span>
-              <span>⚔️ 81 Câu Boss Quiz + Thi thử 25 câu</span>
+              <span>⚔️ ${totalQuizCount()} Câu Lý thuyết & Tình huống + Thi thử</span>
               <span>🎙️ ${t.serverAvailable ? "Server TTS tiếng Việt sẵn sàng" : "Web Speech trình duyệt"}</span>
             </div>
           </div>
@@ -487,7 +526,7 @@
           <div class="mini-progress-fill" style="width: ${Math.round((doneStages / totalStages) * 100)}%; background:${ch.color}"></div>
         </div>
         <button class="btn ${unlocked ? "btn-gold" : "btn-disabled"} btn-open-ch" data-ch="${ch.id}" style="width:100%;" ${unlocked ? "" : "disabled"}>
-          ${unlocked ? `⚔️ Tiến vào Chương ${ch.id} →` : "Vượt Boss chương trước (≥6/9) để mở"}
+          ${unlocked ? `⚔️ Tiến vào Chương ${ch.id} →` : "Vượt Boss chương trước (≥60%) để mở"}
         </button>
       </div>
     `;
@@ -528,6 +567,7 @@
               <input type="checkbox" id="chk-free-mode" ${saveData.freeMode ? "checked" : ""} />
               <span>Mở tự do 9 chương</span>
             </label>
+            <button class="btn btn-primary btn-sm" id="btn-practical-quiz">⚖️ Tình huống thực tế</button>
             <button class="btn btn-gold btn-sm" id="btn-comprehensive-exam">🏆 Thi thử 25 câu</button>
             <button class="btn btn-outline btn-sm ${wrongCount === 0 ? "btn-disabled" : ""}" id="btn-wrong-bank" ${wrongCount === 0 ? "disabled" : ""}>
               ♻️ Câu sai (${wrongCount})
@@ -809,6 +849,9 @@
         </div>
 
         <div class="rpg-dialogue-scroll">
+          <div class="quiz-cat-row">
+            <span class="quiz-cat-badge ${(q.category === "Tình huống thực tế" || q.category === "Tính toán pháp lý") ? "is-case" : ""}">${esc(q.category || "Lý thuyết")}</span>
+          </div>
           <div class="rpg-qc-question">${esc(q.question)}</div>
           <div class="options-grid jrpg-2x2">
             ${q.options
@@ -1413,6 +1456,7 @@
         FX.playClick();
         if (ui.quizState.mode === "chapter") startChapterQuiz(ui.quizState.chapterId);
         else if (ui.quizState.mode === "exam") startComprehensiveExam();
+        else if (ui.quizState.mode === "practical") startPracticalQuiz();
         else startWrongBankReview();
       };
     }
@@ -1604,6 +1648,13 @@
         saveData.freeMode = e.target.checked;
         persist();
         render();
+      };
+    }
+    const btnPractical = document.getElementById("btn-practical-quiz");
+    if (btnPractical) {
+      btnPractical.onclick = () => {
+        FX.playClick();
+        startPracticalQuiz();
       };
     }
     const btnExam = document.getElementById("btn-comprehensive-exam");

@@ -1,6 +1,8 @@
 # Hành Trình Công Lý — 16-Bit Pixel JRPG Pháp Luật Đại Cương 2026
 
-Game nhập vai **16-bit SNES/GBA Pixel-Art JRPG** đi tuần tự từ **Chương 1 đến Chương 9** (bám sát toàn bộ 153 slide bài giảng *Pháp luật đại cương* của TS. Trần Đoàn Hạnh), kết hợp **spritesheet đa khung hình**, **9 bối cảnh kiến trúc pixel**, **chân dung hội thoại kiểu Ace Attorney / Fire Emblem**, **nhạc nền chiptune tự động giảm âm khi đọc TTS** và **Đấu trường Boss Trắc nghiệm** (81 câu hỏi).
+Game nhập vai **16-bit SNES/GBA Pixel-Art JRPG** đi tuần tự từ **Chương 1 đến Chương 9** (bám sát toàn bộ 153 slide bài giảng *Pháp luật đại cương* của TS. Trần Đoàn Hạnh), kết hợp **spritesheet đa khung hình**, **9 bối cảnh kiến trúc pixel**, **bong bóng lời thoại truyện tranh neo trực tiếp trên đầu nhân vật**, **nhạc nền chiptune tự động giảm âm khi đọc TTS** và **Đấu trường Boss Trắc nghiệm 180 câu hỏi** (lý thuyết sâu + tình huống thực tế + tính toán pháp lý).
+
+- **Bản chơi online (GitHub Pages):** `https://taind345.github.io/game_pldc/`
 
 ## Cách chạy (khuyên dùng để có giọng đọc tiếng Việt mượt)
 
